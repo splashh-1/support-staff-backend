@@ -1,0 +1,131 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Complaint System Dashboard</title>
+    <style>
+        body { font-family: 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif; background-color: #f4f7f6; margin: 0; padding: 40px; }
+        .container { max-width: 600px; margin: auto; background: white; padding: 30px; border-radius: 10px; box-shadow: 0 4px 8px rgba(0,0,0,0.05); }
+        h2, h3 { color: #333; }
+        input, button { width: 100%; padding: 12px; margin: 8px 0; border-radius: 6px; border: 1px solid #ddd; box-sizing: border-box; }
+        button { background-color: #0056b3; color: white; cursor: pointer; border: none; font-weight: bold; }
+        button:hover { background-color: #004494; }
+        .hidden { display: none; }
+        .complaint { border-bottom: 1px solid #eee; padding: 15px 0; }
+        .complaint:last-child { border-bottom: none; }
+        .badge { background: #ffc107; color: #333; padding: 4px 8px; border-radius: 12px; font-size: 12px; font-weight: bold; float: right; }
+        .logout-btn { background-color: #dc3545; width: auto; float: right; padding: 8px 15px; margin-top: 0;}
+        .logout-btn:hover { background-color: #c82333; }
+    </style>
+</head>
+<body>
+    <div class="container">
+        <h2 id="headerTitle">System Login</h2>
+        
+        <div id="loginSection">
+            <input type="text" id="username" placeholder="Username">
+            <input type="password" id="password" placeholder="Password">
+            <button onclick="login()">Login</button>
+            <p style="text-align: center; color: #666; font-size: 14px;">(Register a user in Swagger first!)</p>
+        </div>
+
+        <div id="dashboardSection" class="hidden">
+            <button class="logout-btn" onclick="logout()">Logout</button>
+            <h3 style="margin-top: 0;">File a Complaint</h3>
+            
+            <input type="text" id="title" placeholder="Issue Title (e.g., who stole my KFC, ofc a Nigga)">
+            <input type="text" id="desc" placeholder="Detailed Description">
+            <button onclick="submitComplaint()">Submit Complaint</button>
+
+            <h3 style="margin-top: 30px;">Complaint History</h3>
+            <div id="complaintsList"></div>
+        </div>
+    </div>
+
+    <script>
+        const API_URL = 'http://localhost:3000/api';
+        let token = localStorage.getItem('token');
+
+        if (token) showDashboard();
+
+        async function login() {
+            const username = document.getElementById('username').value;
+            const password = document.getElementById('password').value;
+            
+            try {
+                const res = await fetch(`${API_URL}/login`, {
+                    method: 'POST',
+                    headers: { 'Content-Type': 'application/json' },
+                    body: JSON.stringify({ username, password })
+                });
+                
+                const data = await res.json();
+                if (data.token) {
+                    localStorage.setItem('token', data.token);
+                    token = data.token;
+                    showDashboard();
+                } else {
+                    alert(data.error || "Login failed");
+                }
+            } catch (err) { alert("Cannot connect to server. Is app.js running?"); }
+        }
+
+        function logout() {
+            localStorage.removeItem('token');
+            token = null;
+            document.getElementById('loginSection').classList.remove('hidden');
+            document.getElementById('dashboardSection').classList.add('hidden');
+            document.getElementById('headerTitle').innerText = "System Login";
+        }
+
+        function showDashboard() {
+            document.getElementById('loginSection').classList.add('hidden');
+            document.getElementById('dashboardSection').classList.remove('hidden');
+            document.getElementById('headerTitle').innerText = "User Dashboard";
+            loadComplaints();
+        }
+
+        async function submitComplaint() {
+            const title = document.getElementById('title').value;
+            const description = document.getElementById('desc').value;
+
+            if(!title || !description) return alert("Please fill both fields.");
+
+            await fetch(`${API_URL}/complaints`, {
+                method: 'POST',
+                headers: { 
+                    'Content-Type': 'application/json',
+                    'Authorization': `Bearer ${token}`
+                },
+                body: JSON.stringify({ title, description })
+            });
+
+            document.getElementById('title').value = '';
+            document.getElementById('desc').value = '';
+            loadComplaints();
+        }
+
+        async function loadComplaints() {
+            const res = await fetch(`${API_URL}/complaints`, {
+                headers: { 'Authorization': `Bearer ${token}` }
+            });
+            const complaints = await res.json();
+            
+            const list = document.getElementById('complaintsList');
+            if(complaints.length === 0) {
+                list.innerHTML = "<p style='color: #888;'>No complaints found.</p>";
+                return;
+            }
+
+            list.innerHTML = complaints.map(c => 
+                `<div class="complaint">
+                    <span class="badge">${c.status}</span>
+                    <strong>${c.title}</strong>
+                    <p style="margin: 8px 0 0 0; color: #555; font-size: 14px;">${c.description}</p>
+                </div>`
+            ).reverse().join('');
+        }
+    </script>
+</body>
+</html>
